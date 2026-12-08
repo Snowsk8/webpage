@@ -219,7 +219,11 @@
   const SUPABASE_URL = 'https://wsswnyvbxwpsqmuusxzw.supabase.co';
   const SUPABASE_ANON_KEY = 'sb_publishable_m9ltD-08PfT8Oigy67To0A_fn4Xi1zq';
   const isConfigured = SUPABASE_URL.startsWith('http');
-  const sb = isConfigured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+  let sb = null;
+  try {
+    if (isConfigured && window.supabase) sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    else if (isConfigured) console.warn('Supabase library failed to load - running in demo mode.');
+  } catch (e) { console.error('Supabase init failed:', e); }
 
   // =========================================================
   // 2. SALON DATA (Barbers, Slots, Services)
