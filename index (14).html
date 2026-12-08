@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BLADE &amp; CO. — Barber Lounge</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0e0f12;
+      --surface: #17191f;
+      --surface-2: #22252e;
+      --gold: #d4a853;
+      --gold-dim: rgba(212, 168, 83, 0.15);
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --green: #22c55e;
+      --red: #ef4444;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; align-items: center; }
+
+    /* Header & Nav */
+    header {
+      width: 100%; max-width: 480px; padding: 16px 20px;
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid #23262f; position: sticky; top: 0; background: var(--bg); z-index: 20;
+    }
+    .brand { font-weight: 800; letter-spacing: 1.5px; color: var(--gold); font-size: 1.1rem; }
+    nav { display: flex; gap: 8px; }
+    .nav-btn {
+      background: var(--surface); border: 1px solid #2b2f3a; color: var(--muted);
+      padding: 6px 12px; border-radius: 20px; font-size: 0.82rem; cursor: pointer; font-weight: 600;
+    }
+    .nav-btn.active { background: var(--gold); color: #111; border-color: var(--gold); }
+
+    main { width: 100%; max-width: 480px; padding: 20px; flex: 1; padding-bottom: 100px; }
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* Swipe Deck */
+    .deck-wrapper { position: relative; height: 430px; width: 100%; margin: 12px 0 20px; touch-action: none; }
+    .barber-card {
+      position: absolute; inset: 0; border-radius: var(--radius); overflow: hidden;
+      background: var(--surface); border: 1px solid #2a2e39;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.45);
+      transition: transform 0.25s ease, opacity 0.25s ease;
+      user-select: none; cursor: grab; display: flex; flex-direction: column; justify-content: flex-end;
+    }
+    .barber-card img {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none;
+    }
+    .barber-overlay {
+      position: relative; z-index: 2; padding: 22px;
+      background: linear-gradient(to top, rgba(10,11,14,0.96) 25%, rgba(10,11,14,0.2) 85%, transparent);
+    }
+    .barber-tag {
+      display: inline-block; background: var(--gold-dim); color: var(--gold);
+      padding: 4px 10px; border-radius: 12px; font-size: 0.75rem; font-weight: 700; margin-bottom: 6px;
+    }
+    .barber-name { font-size: 1.5rem; font-weight: 700; }
+    .barber-meta { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
+
+    .stamp {
+      position: absolute; top: 24px; padding: 6px 14px; border-radius: 8px;
+      font-weight: 800; font-size: 1.2rem; letter-spacing: 2px; border: 3px solid;
+      opacity: 0; z-index: 5; pointer-events: none;
+    }
+    .stamp.like { left: 20px; color: var(--green); border-color: var(--green); transform: rotate(-12deg); }
+    .stamp.nope { right: 20px; color: var(--red); border-color: var(--red); transform: rotate(12deg); }
+
+    .deck-actions { display: flex; justify-content: center; gap: 20px; }
+    .circle-btn {
+      width: 60px; height: 60px; border-radius: 50%; border: 1px solid #2e323e;
+      background: var(--surface); color: var(--text); font-size: 1.4rem; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; transition: transform 0.15s;
+    }
+    .circle-btn:active { transform: scale(0.92); }
+    .circle-btn.book { background: var(--gold); color: #111; border-color: var(--gold); font-weight: bold; }
+
+    /* Booking Screen */
+    .selected-barber-banner {
+      display: flex; align-items: center; gap: 14px; background: var(--surface);
+      padding: 12px; border-radius: var(--radius); border: 1px solid #282c37; margin-bottom: 18px;
+    }
+    .selected-barber-banner img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; }
+    .section-title { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 18px 0 10px; }
+
+    input[type="date"], input[type="text"], input[type="tel"], input[type="email"], input[type="password"], textarea {
+      width: 100%; padding: 12px; border-radius: 12px; border: 1px solid #2c303b;
+      background: var(--surface); color: var(--text); font-size: 0.95rem; margin-bottom: 10px;
+    }
+
+    .slots-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .slot-btn {
+      padding: 10px 6px; border-radius: 10px; border: 1px solid #2c303b;
+      background: var(--surface); color: var(--text); font-size: 0.85rem; font-weight: 600; cursor: pointer;
+    }
+    .slot-btn.selected { background: var(--gold); color: #111; border-color: var(--gold); }
+    .slot-btn:disabled { opacity: 0.32; text-decoration: line-through; cursor: not-allowed; }
+
+    /* Services & Cart */
+    .service-item {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--surface); padding: 14px; border-radius: 12px;
+      border: 1px solid #282c37; margin-bottom: 8px; cursor: pointer;
+    }
+    .service-item.in-cart { border-color: var(--gold); background: var(--gold-dim); }
+    .service-price { font-weight: 700; color: var(--gold); }
+
+    .cart-bar {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      width: calc(100% - 32px); max-width: 448px; background: var(--gold); color: #111;
+      padding: 14px 18px; border-radius: 14px; display: none;
+      justify-content: space-between; align-items: center; font-weight: 700;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.6); z-index: 30;
+    }
+    .cart-bar button {
+      background: #111; color: var(--gold); border: none; padding: 8px 14px;
+      border-radius: 10px; font-weight: 700; cursor: pointer;
+    }
+
+    /* Profile & Bookings */
+    .card-box { background: var(--surface); padding: 16px; border-radius: var(--radius); border: 1px solid #282c37; margin-bottom: 14px; }
+    .primary-btn {
+      width: 100%; padding: 12px; border-radius: 12px; border: none;
+      background: var(--gold); color: #111; font-weight: 700; font-size: 0.95rem; cursor: pointer;
+    }
+    .secondary-btn {
+      width: 100%; padding: 10px; border-radius: 12px; border: 1px solid #2e323e;
+      background: transparent; color: var(--text); font-weight: 600; cursor: pointer; margin-top: 8px;
+    }
+    .booking-row { border-bottom: 1px solid #262a34; padding: 10px 0; font-size: 0.9rem; }
+    .booking-row:last-child { border-bottom: none; }
+    .badge { font-size: 0.72rem; padding: 2px 8px; border-radius: 8px; background: rgba(34,197,94,0.18); color: var(--green); }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">BLADE &amp; CO.</div>
+  <nav>
+    <button class="nav-btn active" onclick="switchView('deck')">Barbers</button>
+    <button class="nav-btn" onclick="switchView('book')">Book</button>
+    <button class="nav-btn" onclick="switchView('profile')" id="profileNavBtn">Profile</button>
+  </nav>
+</header>
+
+<main>
+  <!-- VIEW 1: BARBER SWIPE DECK -->
+  <section id="view-deck" class="view active">
+    <p style="color: var(--muted); font-size: 0.9rem;">Swipe right to book a barber, or swipe left to see the next stylist.</p>
+    <div class="deck-wrapper" id="deckWrapper"></div>
+    <div class="deck-actions">
+      <button class="circle-btn" onclick="triggerSwipe('left')" title="Next Barber">✕</button>
+      <button class="circle-btn book" onclick="triggerSwipe('right')" title="Select Barber">✓</button>
+    </div>
+  </section>
+
+  <!-- VIEW 2: TIMESLOTS & SERVICES CART -->
+  <section id="view-book" class="view">
+    <div class="selected-barber-banner" id="selectedBarberBanner"></div>
+
+    <div class="section-title">1. Choose Date</div>
+    <input type="date" id="bookingDate" onchange="loadBookedSlots()" />
+
+    <div class="section-title">2. Available Time Slots</div>
+    <div class="slots-grid" id="slotsGrid"></div>
+
+    <div class="section-title">3. Select Services (Add to Cart)</div>
+    <div id="servicesList"></div>
+  </section>
+
+  <!-- VIEW 3: CLIENT PROFILE & BOOKING HISTORY -->
+  <section id="view-profile" class="view">
+    <div id="authSection" class="card-box">
+      <h3 style="margin-bottom: 10px;">Client Sign In / Sign Up</h3>
+      <p style="color: var(--muted); font-size: 0.85rem; margin-bottom: 12px;">Sign in to save your style preferences and manage bookings.</p>
+      <input type="email" id="authEmail" placeholder="Email address" />
+      <input type="password" id="authPassword" placeholder="Password (min 6 chars)" />
+      <button class="primary-btn" onclick="handleAuth('signin')">Sign In</button>
+      <button class="secondary-btn" onclick="handleAuth('signup')">Create New Client Profile</button>
+    </div>
+
+    <div id="profileSection" style="display:none;">
+      <div class="card-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h3>Client Profile</h3>
+          <button onclick="handleSignOut()" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:0.82rem;">Sign Out</button>
+        </div>
+        <input type="text" id="profName" placeholder="Full Name" />
+        <input type="tel" id="profPhone" placeholder="Phone Number" />
+        <textarea id="profNotes" rows="2" placeholder="Style preferences (e.g., Mid skin fade, #2 on sides)"></textarea>
+        <button class="primary-btn" onclick="saveProfile()">Save Profile</button>
+      </div>
+
+      <div class="card-box">
+        <h3 style="margin-bottom: 8px;">Your Appointments</h3>
+        <div id="bookingsHistory"><p style="color:var(--muted);font-size:0.85rem;">No bookings yet.</p></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- STICKY CART BAR -->
+<div class="cart-bar" id="cartBar">
+  <div>
+    <div id="cartSummaryText">0 services • ₹0</div>
+    <div id="cartSlotText" style="font-size: 0.75rem; font-weight: 500;">Select a time slot</div>
+  </div>
+  <button onclick="checkoutBooking()">Confirm Booking</button>
+</div>
+
+<script>
+  // =========================================================
+  // 1. SUPABASE CONFIGURATION (Replace with your project keys)
+  // =========================================================
+  const SUPABASE_URL = 'https://wsswnyvbxwpsqmuusxzw.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_m9ltD-08PfT8Oigy67To0A_fn4Xi1zq';
+  const isConfigured = SUPABASE_URL.startsWith('http');
+  const sb = isConfigured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+  // =========================================================
+  // 2. SALON DATA (Barbers, Slots, Services)
+  // =========================================================
+  const BARBERS = [
+    { id: 'b1', name: 'Aarav Sharma', role: 'Master Fade Specialist', exp: '7 yrs exp • ★ 4.9', img: 'https://images.unsplash.com/photo-1583195764036-6dc248ac07d9?auto=format&fit=crop&w=600&q=80' },
+    { id: 'b2', name: 'Kabir Verma', role: 'Hair Color & Texture Pro', exp: '5 yrs exp • ★ 4.8', img: 'https://images.unsplash.com/photo-1618077360395-f3068be8e001?auto=format&fit=crop&w=600&q=80' },
+    { id: 'b3', name: 'Rohan Malhotra', role: 'Classic Scissor & Beard Artist', exp: '9 yrs exp • ★ 5.0', img: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80' }
+  ];
+
+  const ALL_SLOTS = ['10:00 AM', '11:00 AM', '12:00 PM', '02:00 PM', '03:00 PM', '04:00 PM', '05:00 PM', '06:00 PM', '07:00 PM'];
+
+  const SERVICES = [
+    { id: 's1', name: 'Signature Haircut & Wash', duration: '45 min', price: 400 },
+    { id: 's2', name: 'Skin Fade & Taper', duration: '45 min', price: 500 },
+    { id: 's3', name: 'Global Hair Color', duration: '90 min', price: 1500 },
+    { id: 's4', name: 'Highlights / Balayage', duration: '120 min', price: 2200 },
+    { id: 's5', name: 'Beard Sculpt & Hot Towel', duration: '30 min', price: 250 },
+    { id: 's6', name: 'Keratin Hair Spa', duration: '60 min', price: 1100 }
+  ];
+
+  // App State
+  let deckIndex = 0;
+  let selectedBarber = BARBERS[0];
+  let selectedSlot = null;
+  let cart = [];
+  let bookedSlots = [];
+  let currentUser = null;
+  let userProfile = { full_name: '', phone: '', style_notes: '' };
+
+  // =========================================================
+  // 3. INITIALIZATION & NAVIGATION
+  // =========================================================
+  window.addEventListener('DOMContentLoaded', async () => {
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('bookingDate').value = today;
+    document.getElementById('bookingDate').min = today;
+
+    renderDeck();
+    renderSelectedBarber();
+    renderServices();
+
+    if (sb) {
+      const { data: { session } } = await sb.auth.getSession();
+      if (session?.user) await onUserLoggedIn(session.user);
+      sb.auth.onAuthStateChange(async (_event, session) => {
+        if (session?.user) await onUserLoggedIn(session.user);
+        else onUserLoggedOut();
+      });
+    }
+    await loadBookedSlots();
+  });
+
+  function switchView(viewName) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(`view-${viewName}`).classList.add('active');
+    const idx = ['deck', 'book', 'profile'].indexOf(viewName);
+    document.querySelectorAll('.nav-btn')[idx].classList.add('active');
+    updateCartBar();
+  }
+
+  // =========================================================
+  // 4. SWIPE DECK MECHANICS
+  // =========================================================
+  function renderDeck() {
+    const wrapper = document.getElementById('deckWrapper');
+    wrapper.innerHTML = '';
+    const remaining = BARBERS.slice(deckIndex);
+    if (!remaining.length) {
+      deckIndex = 0;
+      return renderDeck();
+    }
+
+    remaining.slice(0, 2).reverse().forEach((barber, idx, arr) => {
+      const isTop = idx === arr.length - 1;
+      const card = document.createElement('div');
+      card.className = 'barber-card';
+      if (!isTop) card.style.transform = 'scale(0.95) translateY(10px)';
+      card.innerHTML = `
+        <div class="stamp like">BOOK</div>
+        <div class="stamp nope">NEXT</div>
+        <img src="${barber.img}" alt="${barber.name}" />
+        <div class="barber-overlay">
+          <span class="barber-tag">${barber.role}</span>
+          <div class="barber-name">${barber.name}</div>
+          <div class="barber-meta">${barber.exp}</div>
+        </div>
+      `;
+      if (isTop) attachDragHandlers(card, barber);
+      wrapper.appendChild(card);
+    });
+  }
+
+  function attachDragHandlers(card, barber) {
+    let startX = 0, currentX = 0, dragging = false;
+    const likeStamp = card.querySelector('.stamp.like');
+    const nopeStamp = card.querySelector('.stamp.nope');
+
+    const onStart = (x) => { startX = x; dragging = true; card.style.transition = 'none'; };
+    const onMove = (x) => {
+      if (!dragging) return;
+      currentX = x - startX;
+      card.style.transform = `translateX(${currentX}px) rotate(${currentX * 0.05}deg)`;
+      likeStamp.style.opacity = Math.max(0, Math.min(1, currentX / 90));
+      nopeStamp.style.opacity = Math.max(0, Math.min(1, -currentX / 90));
+    };
+    const onEnd = () => {
+      if (!dragging) return;
+      dragging = false;
+      card.style.transition = 'transform 0.28s ease, opacity 0.28s ease';
+      if (currentX > 95) completeSwipe(card, 'right', barber);
+      else if (currentX < -95) completeSwipe(card, 'left', barber);
+      else {
+        card.style.transform = '';
+        likeStamp.style.opacity = 0;
+        nopeStamp.style.opacity = 0;
+      }
+      currentX = 0;
+    };
+
+    card.addEventListener('mousedown', e => onStart(e.clientX));
+    window.addEventListener('mousemove', e => onMove(e.clientX));
+    window.addEventListener('mouseup', onEnd);
+
+    card.addEventListener('touchstart', e => onStart(e.touches[0].clientX));
+    card.addEventListener('touchmove', e => onMove(e.touches[0].clientX));
+    card.addEventListener('touchend', onEnd);
+  }
+
+  function triggerSwipe(dir) {
+    const cards = document.querySelectorAll('.barber-card');
+    if (!cards.length) return;
+    const topCard = cards[cards.length - 1];
+    completeSwipe(topCard, dir, BARBERS[deckIndex]);
+  }
+
+  function completeSwipe(card, dir, barber) {
+    card.style.transform = `translateX(${dir === 'right' ? 500 : -500}px) rotate(${dir === 'right' ? 25 : -25}deg)`;
+    card.style.opacity = '0';
+    setTimeout(() => {
+      if (dir === 'right') {
+        selectedBarber = barber;
+        selectedSlot = null;
+        renderSelectedBarber();
+        loadBookedSlots();
+        switchView('book');
+      } else {
+        deckIndex = (deckIndex + 1) % BARBERS.length;
+        renderDeck();
+      }
+    }, 220);
+  }
+
+  // =========================================================
+  // 5. BOOKING SLOTS & SERVICES CART
+  // =========================================================
+  function renderSelectedBarber() {
+    document.getElementById('selectedBarberBanner').innerHTML = `
+      <img src="${selectedBarber.img}" alt="${selectedBarber.name}" />
+      <div style="flex:1;">
+        <div style="font-weight:700;">${selectedBarber.name}</div>
+        <div style="font-size:0.8rem;color:var(--gold);">${selectedBarber.role}</div>
+      </div>
+      <button class="nav-btn" onclick="switchView('deck')">Change</button>
+    `;
+  }
+
+  async function loadBookedSlots() {
+    const date = document.getElementById('bookingDate').value;
+    bookedSlots = [];
+    if (sb) {
+      const { data } = await sb
+        .from('bookings')
+        .select('time_slot')
+        .eq('barber_id', selectedBarber.id)
+        .eq('booking_date', date)
+        .neq('status', 'cancelled');
+      if (data) bookedSlots = data.map(r => r.time_slot);
+    } else {
+      const local = JSON.parse(localStorage.getItem('demo_bookings') || '[]');
+      bookedSlots = local
+        .filter(b => b.barber_id === selectedBarber.id && b.booking_date === date)
+        .map(b => b.time_slot);
+    }
+    renderSlots();
+  }
+
+  function renderSlots() {
+    const grid = document.getElementById('slotsGrid');
+    grid.innerHTML = ALL_SLOTS.map(slot => {
+      const isBooked = bookedSlots.includes(slot);
+      const isSelected = selectedSlot === slot;
+      return `<button class="slot-btn ${isSelected ? 'selected' : ''}" ${isBooked ? 'disabled' : ''} onclick="selectSlot('${slot}')">${slot}</button>`;
+    }).join('');
+  }
+
+  function selectSlot(slot) {
+    selectedSlot = slot;
+    renderSlots();
+    updateCartBar();
+  }
+
+  function renderServices() {
+    const list = document.getElementById('servicesList');
+    list.innerHTML = SERVICES.map(srv => {
+      const active = cart.some(c => c.id === srv.id);
+      return `
+        <div class="service-item ${active ? 'in-cart' : ''}" onclick="toggleService('${srv.id}')">
+          <div>
+            <div style="font-weight:600;">${srv.name}</div>
+            <div style="font-size:0.78rem;color:var(--muted);">${srv.duration}</div>
+          </div>
+          <div class="service-price">${active ? '✓ ' : '+ '}₹${srv.price}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function toggleService(id) {
+    const exists = cart.find(c => c.id === id);
+    if (exists) cart = cart.filter(c => c.id !== id);
+    else cart.push(SERVICES.find(s => s.id === id));
+    renderServices();
+    updateCartBar();
+  }
+
+  function updateCartBar() {
+    const bar = document.getElementById('cartBar');
+    const onBookView = document.getElementById('view-book').classList.contains('active');
+    if (!onBookView || cart.length === 0) {
+      bar.style.display = 'none';
+      return;
+    }
+    const total = cart.reduce((sum, s) => sum + s.price, 0);
+    document.getElementById('cartSummaryText').textContent = `${cart.length} service(s) • ₹${total}`;
+    document.getElementById('cartSlotText').textContent = selectedSlot
+      ? `${selectedBarber.name} • ${document.getElementById('bookingDate').value} at ${selectedSlot}`
+      : 'Pick a time slot above to continue';
+    bar.style.display = 'flex';
+  }
+
+  async function checkoutBooking() {
+    if (!selectedSlot) return alert('Please select an available time slot first.');
+    if (!cart.length) return alert('Add at least one service to your cart.');
+
+    if (sb && !currentUser) {
+      alert('Please sign in or create a quick client profile to confirm your booking.');
+      return switchView('profile');
+    }
+
+    const name = userProfile.full_name || prompt('Enter your name:') || 'Walk-in Client';
+    const phone = userProfile.phone || prompt('Enter your phone number:') || 'N/A';
+    const bookingPayload = {
+      user_id: currentUser ? currentUser.id : null,
+      barber_id: selectedBarber.id,
+      barber_name: selectedBarber.name,
+      booking_date: document.getElementById('bookingDate').value,
+      time_slot: selectedSlot,
+      services: cart.map(c => c.name),
+      total_price: cart.reduce((sum, s) => sum + s.price, 0),
+      customer_name: name,
+      customer_phone: phone,
+      status: 'confirmed'
+    };
+
+    if (sb) {
+      const { error } = await sb.from('bookings').insert([bookingPayload]);
+      if (error) return alert('Could not book slot (it may have just been taken): ' + error.message);
+    } else {
+      const local = JSON.parse(localStorage.getItem('demo_bookings') || '[]');
+      local.push(bookingPayload);
+      localStorage.setItem('demo_bookings', JSON.stringify(local));
+    }
+
+    alert(`Booked with ${selectedBarber.name} on ${bookingPayload.booking_date} at ${selectedSlot}!`);
+    cart = [];
+    selectedSlot = null;
+    renderServices();
+    await loadBookedSlots();
+    await loadBookingHistory();
+    switchView('profile');
+  }
+
+  // =========================================================
+  // 6. SUPABASE CLIENT AUTH & PROFILE
+  // =========================================================
+  async function handleAuth(mode) {
+    if (!sb) return alert('Demo Mode active: Add your SUPABASE_URL and SUPABASE_ANON_KEY in index.html to enable live Auth.');
+    const email = document.getElementById('authEmail').value.trim();
+    const password = document.getElementById('authPassword').value.trim();
+    if (!email || !password) return alert('Enter email and password.');
+
+    const res = mode === 'signup'
+      ? await sb.auth.signUp({ email, password })
+      : await sb.auth.signInWithPassword({ email, password });
+
+    if (res.error) alert(res.error.message);
+    else if (mode === 'signup') alert('Profile created! You are signed in.');
+  }
+
+  async function handleSignOut() {
+    if (sb) await sb.auth.signOut();
+  }
+
+  async function onUserLoggedIn(user) {
+    currentUser = user;
+    document.getElementById('authSection').style.display = 'none';
+    document.getElementById('profileSection').style.display = 'block';
+    document.getElementById('profileNavBtn').textContent = 'My Profile';
+
+    const { data } = await sb.from('profiles').select('*').eq('id', user.id).single();
+    if (data) {
+      userProfile = data;
+      document.getElementById('profName').value = data.full_name || '';
+      document.getElementById('profPhone').value = data.phone || '';
+      document.getElementById('profNotes').value = data.style_notes || '';
+    }
+    await loadBookingHistory();
+  }
+
+  function onUserLoggedOut() {
+    currentUser = null;
+    document.getElementById('authSection').style.display = 'block';
+    document.getElementById('profileSection').style.display = 'none';
+    document.getElementById('profileNavBtn').textContent = 'Profile';
+  }
+
+  async function saveProfile() {
+    if (!sb || !currentUser) return;
+    userProfile = {
+      id: currentUser.id,
+      full_name: document.getElementById('profName').value.trim(),
+      phone: document.getElementById('profPhone').value.trim(),
+      style_notes: document.getElementById('profNotes').value.trim()
+    };
+    const { error } = await sb.from('profiles').upsert(userProfile);
+    if (error) alert(error.message);
+    else alert('Client profile updated!');
+  }
+
+  async function loadBookingHistory() {
+    const container = document.getElementById('bookingsHistory');
+    let rows = [];
+    if (sb && currentUser) {
+      const { data } = await sb
+        .from('bookings')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('booking_date', { ascending: false });
+      rows = data || [];
+    } else {
+      rows = JSON.parse(localStorage.getItem('demo_bookings') || '[]');
+    }
+
+    if (!rows.length) {
+      container.innerHTML = '<p style="color:var(--muted);font-size:0.85rem;">No bookings yet.</p>';
+      return;
+    }
+
+    container.innerHTML = rows.map(b => `
+      <div class="booking-row">
+        <div style="display:flex;justify-content:space-between;">
+          <strong>${b.barber_name}</strong>
+          <span class="badge">${b.status}</span>
+        </div>
+        <div style="color:var(--muted);font-size:0.82rem;margin:3px 0;">${b.booking_date} • ${b.time_slot}</div>
+        <div style="font-size:0.84rem;">${Array.isArray(b.services) ? b.services.join(', ') : b.services} — <strong>₹${b.total_price}</strong></div>
+      </div>
+    `).join('');
+  }
+</script>
+</body>
+</html>
